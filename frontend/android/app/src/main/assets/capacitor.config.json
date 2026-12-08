@@ -1,0 +1,14 @@
+{
+	"appId": "com.interior.aidesign",
+	"appName": "AI Interior Pro",
+	"webDir": "out",
+	"server": {
+		"androidScheme": "http",
+		"cleartext": true
+	},
+	"plugins": {
+		"Camera": {
+			"presentationStyle": "fullscreen"
+		}
+	}
+}

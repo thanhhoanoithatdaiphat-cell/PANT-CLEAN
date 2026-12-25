@@ -1,7 +1,8 @@
 // Thư viện dùng chung cho các hàm backend (tên bắt đầu bằng "_" nên Vercel không coi là endpoint)
 const sharp = require("sharp");
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-image";
+const MODEL = process.env.GEMINI_MODEL || "gemini-nano-banana-3";
+const VISION = process.env.VISION_MODEL || "gemini-3.8-flash";
 
 function parseDataUrl(value) {
   const str = String(value || "");
@@ -59,6 +60,43 @@ async function toJpegDataUrl(base64) {
   return "data:image/jpeg;base64," + out.toString("base64");
 }
 
+// Giới hạn số ảnh mỗi ngày. Bộ đếm nằm trong bộ nhớ từng máy chủ nên chỉ là lớp chặn tạm.
+let day = "", total = 0, perIp = {};
+function useQuota(req, images) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== day) { day = today; total = 0; perIp = {}; }
+  const ip = String(req.headers["x-forwarded-for"] || "?").split(",")[0].trim();
+  const used = perIp[ip] || 0;
+  if (total + images > (Number(process.env.DAILY_LIMIT) || 100) || used + images > (Number(process.env.IP_LIMIT) || 20)) {
+    throw Object.assign(new Error("Đã hết lượt tạo ảnh hôm nay."), { status: 429 });
+  }
+  total += images;
+  perIp[ip] = used + images;
+}
+
+// Trả về lý do từ chối ảnh, hoặc chuỗi rỗng nếu đạt
+async function checkPhoto(imageDataUrl) {
+  const img = parseDataUrl(imageDataUrl);
+  const text = 'Ảnh dùng để thiết kế nội thất. Từ chối nếu: không phải ảnh trong nhà; mờ hoặc quá tối; không thấy sàn; không thấy trần; thấy dưới 2 mảng tường; bị che quá nhiều. Phòng trống là hợp lệ. Trả JSON {"ok":boolean,"reason":"tiếng Việt, nói cách chụp lại"}';
+  try {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${VISION}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text }, { inlineData: { mimeType: img.mimeType, data: img.data } }] }],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const r = JSON.parse(json.candidates[0].content.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join(""));
+    return r.ok === false ? r.reason || "Ảnh chưa đạt, vui lòng chụp lại." : "";
+  } catch (err) {
+    console.error("Không kiểm tra được ảnh:", err.message); // vẫn cho đi tiếp
+    return "";
+  }
+}
+
 function specsToText(specs) {
   const s = specs || {};
   const lines = [];
@@ -77,18 +115,22 @@ function handler(method, fn) {
   return async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Access-Code");
     if (req.method === "OPTIONS") return res.status(204).end();
     if (req.method !== method) return res.status(405).json({ error: "Sai phương thức." });
+    // Chỉ bật khi giao diện đã gửi được header X-Access-Code
+    if (method === "POST" && process.env.ACCESS_CODE && req.headers["x-access-code"] !== process.env.ACCESS_CODE) {
+      return res.status(401).json({ error: "Sai mã truy cập." });
+    }
     try {
       let body = req.body;
       if (typeof body === "string") body = JSON.parse(body || "{}");
       await fn(req, res, body || {});
     } catch (err) {
       console.error(err);
-      res.status(500).json({ error: err && err.message ? err.message : "Lỗi máy chủ." });
+      res.status((err && err.status) || 500).json({ error: err && err.message ? err.message : "Lỗi máy chủ." });
     }
   };
 }
 
-module.exports = { MODEL, generateImage, toJpegDataUrl, specsToText, handler };
+module.exports = { useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };

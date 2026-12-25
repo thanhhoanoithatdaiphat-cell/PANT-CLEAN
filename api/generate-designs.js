@@ -1,4 +1,4 @@
-const { generateImage, toJpegDataUrl, specsToText, handler } = require("./_lib");
+const { generateImage, toJpegDataUrl, specsToText, handler, useQuota } = require("./_lib");
 
 const VARIANTS = [
   {
@@ -42,6 +42,8 @@ function buildPrompt(viewMode, specs, focus) {
 
 module.exports = handler("POST", async (req, res, body) => {
   if (!body.baseCleanImage) return res.status(400).json({ error: "Thiếu ảnh nền đã dọn sạch." });
+
+  useQuota(req, VARIANTS.length);
 
   const results = await Promise.allSettled(
     VARIANTS.map(async (v) => {

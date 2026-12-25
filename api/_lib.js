@@ -38,7 +38,11 @@ async function generateImage(prompt, imageDataUrl) {
   const json = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const msg = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
-    throw new Error(`Gemini báo lỗi: ${msg}`);
+    console.error("Gemini:", resp.status, msg);
+    throw new Error(
+      resp.status === 429 ? "Dịch vụ AI đang hết hạn mức. Vui lòng thử lại sau."
+      : "Dịch vụ AI đang gặp sự cố. Vui lòng báo cho quản trị viên."
+    );
   }
   const parts = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [];
   const imgPart = parts.find((p) => (p.inlineData && p.inlineData.data) || (p.inline_data && p.inline_data.data));
@@ -133,4 +137,4 @@ function handler(method, fn) {
   };
 }
 
-module.exports = { useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };
+module.exports = { VISION, useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };

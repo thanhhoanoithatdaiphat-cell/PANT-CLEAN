@@ -16,7 +16,10 @@ module.exports = handler("POST", async (req, res, body) => {
   useQuota(req, 1);
   if (body.viewMode !== "floorplan") {
     const reason = await checkPhoto(body.imageBase64);
-    if (reason) return res.status(422).json({ error: reason });
+    if (reason) {
+      useQuota(req, -1); // ảnh bị từ chối thì hoàn lượt
+      return res.status(422).json({ error: reason });
+    }
   }
   const raw = await generateImage(prompt, body.imageBase64);
   res.status(200).json({ cleanImageBase64: await toJpegDataUrl(raw) });

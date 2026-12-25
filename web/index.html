@@ -44,7 +44,7 @@ p{color:var(--mute);margin:6px 0}
 <div class="two"><button id="redo">Tạo lại</button><button class="main" id="next">Dùng ảnh này</button></div></div>
 
 <section id="out" hidden>
-<h2>Phương án</h2><div class="two" id="tabs"></div>
+<h2>Phương án</h2><div class="two" id="tabs"></div><p id="plan"></p>
 <div class="box"><img id="before" alt="Trước"><img id="after" class="over" alt="Sau"><span class="tag">Minh họa do AI tạo</span></div>
 <input type="range" id="range" value="100" aria-label="Kéo để so với ảnh gốc">
 <p>Kéo sang trái để thấy ảnh gốc.</p>
@@ -85,7 +85,7 @@ $('before').src=src;$('out').hidden=false;show(0)});
 $('go').onclick=()=>{if($('clean').checked)clean();else{base=src;generate(true)}};
 $('redo').onclick=clean;$('next').onclick=()=>generate(false);
 function slide(){$('after').style.clipPath=`inset(0 ${100-$('range').value}% 0 0)`}
-function show(i){cur=i;$('after').src=list[i].imageBase64;[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
+function show(i){cur=i;$('plan').textContent=list[i].subtitle||'';$('after').src=list[i].imageBase64;[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
 $('range').oninput=slide;
 $('refine').onclick=()=>{const t=$('edit').value.trim();if(!t)return say('Hãy ghi điều bạn muốn sửa.');
 run('Đang sửa…',async()=>{const d=await post('refine-design',{referenceImage:list[cur].imageBase64,instruction:t,specs:specs()});list[cur].imageBase64=d.refinedImageBase64;$('edit').value='';show(cur)})};

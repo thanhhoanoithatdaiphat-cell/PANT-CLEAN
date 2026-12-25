@@ -1,10 +1,16 @@
 // Thư viện dùng chung cho các hàm backend (tên bắt đầu bằng "_" nên Vercel không coi là endpoint)
 const sharp = require("sharp");
 
-// Có đủ 2 biến Cloudflare thì tạo ảnh bằng Cloudflare, không thì dùng Gemini
-const USE_CF = Boolean(process.env.CF_ACCOUNT_ID && process.env.CF_API_TOKEN);
+// Chọn nơi tạo ảnh bằng biến IMAGE_PROVIDER: openai | cloudflare | gemini.
+// Không đặt thì ưu tiên: có khóa OpenAI, rồi Cloudflare, rồi Gemini.
+const PROVIDER =
+  String(process.env.IMAGE_PROVIDER || "").trim().toLowerCase() ||
+  (process.env.OPENAI_API_KEY ? "openai" : process.env.CF_ACCOUNT_ID && process.env.CF_API_TOKEN ? "cloudflare" : "gemini");
+const USE_CF = PROVIDER === "cloudflare";
+const USE_OPENAI = PROVIDER === "openai";
+const OPENAI_MODEL = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-sunburst";
 const CF_MODEL = process.env.CF_MODEL || "@cf/black-forest-labs/flux-2-klein-4b";
-const MODEL = USE_CF ? CF_MODEL : process.env.GEMINI_MODEL || "gemini-nano-banana-3";
+const MODEL = USE_OPENAI ? OPENAI_MODEL : USE_CF ? CF_MODEL : process.env.GEMINI_MODEL || "gemini-nano-banana-3";
 const VISION = process.env.VISION_MODEL || "gemini-3.8-flash";
 
 function parseDataUrl(value) {
@@ -45,8 +51,41 @@ async function generateWithCloudflare(prompt, imageDataUrl) {
   return image;
 }
 
+async function generateWithOpenAI(prompt, imageDataUrl) {
+  if (!process.env.OPENAI_API_KEY) throw new Error("Backend chưa cấu hình OPENAI_API_KEY.");
+  const { data, info } = await sharp(Buffer.from(parseDataUrl(imageDataUrl).data, "base64"))
+    .rotate()
+    .resize({ width: 1536, height: 1536, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 92 })
+    .toBuffer({ resolveWithObject: true });
+  const ratio = info.width / info.height;
+
+  const form = new FormData();
+  form.append("model", OPENAI_MODEL);
+  form.append("prompt", prompt);
+  form.append("size", ratio > 1.15 ? "1536x1024" : ratio < 0.87 ? "1024x1536" : "1024x1024");
+  form.append("quality", process.env.OPENAI_QUALITY || "medium");
+  form.append("output_format", "jpeg");
+  form.append("image", new Blob([data], { type: "image/jpeg" }), "room.jpg");
+
+  const resp = await fetch("https://api.openai.com/v1/images/edits", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY.trim()}` },
+    body: form,
+  });
+  const json = await resp.json().catch(() => ({}));
+  const image = json.data && json.data[0] && json.data[0].b64_json;
+  if (!resp.ok || !image) {
+    const msg = (json.error && json.error.message) || `HTTP ${resp.status}`;
+    console.error("OpenAI:", resp.status, msg);
+    throw new Error(`OpenAI báo lỗi (${resp.status}): ${msg}`);
+  }
+  return image;
+}
+
 // Gọi Gemini: gửi 1 câu lệnh + 1 ảnh, nhận lại 1 ảnh (base64)
 async function generateImage(prompt, imageDataUrl) {
+  if (USE_OPENAI) return generateWithOpenAI(prompt, imageDataUrl);
   if (USE_CF) return generateWithCloudflare(prompt, imageDataUrl);
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -174,4 +213,4 @@ function handler(method, fn) {
   };
 }
 
-module.exports = { USE_CF, VISION, useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };
+module.exports = { PROVIDER, USE_CF, VISION, useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };

@@ -1,4 +1,4 @@
-const { USE_CF, MODEL, VISION, handler } = require("./_lib");
+const { PROVIDER, MODEL, VISION, handler } = require("./_lib");
 
 module.exports = handler("GET", async (req, res) => {
   const key = process.env.GEMINI_API_KEY;
@@ -8,6 +8,6 @@ module.exports = handler("GET", async (req, res) => {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${name}`, { headers: { "x-goog-api-key": key } });
     return r.ok;
   };
-  const [imageModelFound, visionModelFound] = await Promise.all([USE_CF ? null : found(MODEL), found(VISION)]);
-  res.status(200).json({ ok: true, provider: USE_CF ? "cloudflare" : "gemini", apiKeyConfigured: Boolean(key), model: MODEL, imageModelFound, visionModel: VISION, visionModelFound });
+  const [imageModelFound, visionModelFound] = await Promise.all([PROVIDER === "gemini" ? found(MODEL) : null, found(VISION)]);
+  res.status(200).json({ ok: true, provider: PROVIDER, openaiKeyConfigured: Boolean(process.env.OPENAI_API_KEY), apiKeyConfigured: Boolean(key), model: MODEL, imageModelFound, visionModel: VISION, visionModelFound });
 });

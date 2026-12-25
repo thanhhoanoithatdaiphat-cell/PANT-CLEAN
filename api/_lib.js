@@ -1,7 +1,10 @@
 // Thư viện dùng chung cho các hàm backend (tên bắt đầu bằng "_" nên Vercel không coi là endpoint)
 const sharp = require("sharp");
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-nano-banana-3";
+// Có đủ 2 biến Cloudflare thì tạo ảnh bằng Cloudflare, không thì dùng Gemini
+const USE_CF = Boolean(process.env.CF_ACCOUNT_ID && process.env.CF_API_TOKEN);
+const CF_MODEL = process.env.CF_MODEL || "@cf/black-forest-labs/flux-2-klein-4b";
+const MODEL = USE_CF ? CF_MODEL : process.env.GEMINI_MODEL || "gemini-nano-banana-3";
 const VISION = process.env.VISION_MODEL || "gemini-3.8-flash";
 
 function parseDataUrl(value) {
@@ -11,8 +14,40 @@ function parseDataUrl(value) {
   return { mimeType: "image/jpeg", data: str };
 }
 
+async function generateWithCloudflare(prompt, imageDataUrl) {
+  // Cloudflare yêu cầu ảnh đầu vào nhỏ hơn 512x512
+  const { data, info } = await sharp(Buffer.from(parseDataUrl(imageDataUrl).data, "base64"))
+    .rotate()
+    .resize({ width: 511, height: 511, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 90 })
+    .toBuffer({ resolveWithObject: true });
+  // Ảnh ra giữ tỷ lệ ảnh gốc, cạnh dài 1024, bội số của 16
+  const scale = 1024 / Math.max(info.width, info.height);
+  const side = (v) => String(Math.max(256, Math.round((v * scale) / 16) * 16));
+
+  const form = new FormData();
+  form.append("prompt", prompt);
+  form.append("width", side(info.width));
+  form.append("height", side(info.height));
+  form.append("input_image_0", new Blob([data], { type: "image/jpeg" }), "room.jpg");
+
+  const resp = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${process.env.CF_ACCOUNT_ID.trim()}/ai/run/${CF_MODEL}`,
+    { method: "POST", headers: { Authorization: `Bearer ${process.env.CF_API_TOKEN.trim()}` }, body: form }
+  );
+  const json = await resp.json().catch(() => ({}));
+  const image = (json.result && json.result.image) || json.image;
+  if (!resp.ok || !image) {
+    const msg = (json.errors && json.errors[0] && json.errors[0].message) || `HTTP ${resp.status}`;
+    console.error("Cloudflare:", resp.status, msg);
+    throw new Error(`Cloudflare báo lỗi (${resp.status}): ${msg}`);
+  }
+  return image;
+}
+
 // Gọi Gemini: gửi 1 câu lệnh + 1 ảnh, nhận lại 1 ảnh (base64)
 async function generateImage(prompt, imageDataUrl) {
+  if (USE_CF) return generateWithCloudflare(prompt, imageDataUrl);
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("Backend chưa cấu hình GEMINI_API_KEY (thêm trong Vercel > Settings > Environment Variables).");
@@ -139,4 +174,4 @@ function handler(method, fn) {
   };
 }
 
-module.exports = { VISION, useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };
+module.exports = { USE_CF, VISION, useQuota, checkPhoto, MODEL, generateImage, toJpegDataUrl, specsToText, handler };

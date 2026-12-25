@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thiết kế phòng với AI</title>
+<style>
+:root{color-scheme:light;--bg:#eef1ee;--card:#fff;--ink:#17302d;--mute:#56706b;--line:#c5d0cc;--acc:#8a5a12;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10201e;--card:#182c29;--ink:#e6efec;--mute:#9db5af;--line:#35504b;--acc:#e0ad5a;--on:#17302d}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:16px 16px 56px}
+header{background:#1d3b35;color:#f3f6f2;border-radius:18px 18px 4px 4px;padding:28px 22px}
+h1{margin:0;font-size:1.8rem;line-height:1.25}h2{font-size:1.15rem;margin:30px 0 8px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;margin:5px 0}
+input[type=checkbox]{width:auto}input[type=range]{padding:0;accent-color:var(--acc)}
+button{cursor:pointer;font-weight:600}.main{background:var(--acc);border-color:var(--acc);color:var(--on)}button:disabled{opacity:.5}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+img{max-width:100%;display:block;border-radius:10px}
+.box{position:relative}.box img{width:100%}.box .over{position:absolute;inset:0;height:100%;object-fit:contain;background:var(--bg)}
+.tag{position:absolute;left:8px;bottom:8px;background:#000b;color:#fff;font-size:.8rem;padding:2px 8px;border-radius:6px}
+#msg{position:sticky;bottom:8px;background:var(--card);border:1.5px solid var(--acc);border-radius:10px;padding:10px;margin-top:14px}
+p{color:var(--mute);margin:6px 0}
+</style></head>
+<body><main>
+<header><h1>Xem phòng của bạn sau khi có nội thất</h1><div>Ảnh được gửi tới dịch vụ AI của Google. Đừng gửi ảnh có người hoặc giấy tờ riêng tư.</div></header>
+
+<h2>Ảnh phòng</h2>
+<p>Đứng ở góc phòng, chụp thấy sàn, trần và hai mảng tường.</p>
+<input type="file" id="file" accept="image/*" aria-label="Chọn ảnh">
+<img id="src" alt="Ảnh phòng hiện tại" hidden>
+
+<h2>Yêu cầu</h2>
+<div class="two">
+<select id="room" aria-label="Loại phòng"><option>Phòng khách</option><option>Phòng bếp</option><option>Phòng ngủ</option><option>Phòng khác</option></select>
+<select id="style" aria-label="Phong cách"><option>Hiện đại</option><option>Tối giản</option><option>Japandi</option><option>Indochine</option></select>
+<select id="budget" aria-label="Ngân sách"></select>
+</div>
+<p>Giá tham khảo cho một phòng cỡ trung bình, chưa gồm thiết bị và sửa phần thô. Không phải báo giá.</p>
+<div class="two"><input id="width" inputmode="decimal" placeholder="Rộng (m)"><input id="length" inputmode="decimal" placeholder="Dài (m)"></div>
+<input id="keep" placeholder="Đồ cần giữ lại, ví dụ: bàn thờ">
+<label><input type="checkbox" id="clean"> Dọn đồ cũ trước khi thiết kế (thêm một bước, kết cấu dễ lệch hơn)</label>
+<input id="code" placeholder="Mã truy cập (nếu được cấp)">
+<button class="main" id="go" disabled>Tạo 3 phương án</button>
+
+<div id="cleaned" hidden><h2>Phòng sau khi dọn</h2><p>Kiểm tra cửa, cột, tường. Ổn thì tiếp tục, chưa ổn thì bấm Tạo lại.</p><img id="cimg" alt="Phòng đã dọn">
+<div class="two"><button id="redo">Tạo lại</button><button class="main" id="next">Dùng ảnh này</button></div></div>
+
+<section id="out" hidden>
+<h2>Phương án</h2><div class="two" id="tabs"></div>
+<div class="box"><img id="before" alt="Trước"><img id="after" class="over" alt="Sau"><span class="tag">Minh họa do AI tạo</span></div>
+<input type="range" id="range" value="100" aria-label="Kéo để so với ảnh gốc">
+<p>Kéo sang trái để thấy ảnh gốc.</p>
+<input id="edit" placeholder="Muốn sửa gì? Ví dụ: đổi sofa màu be">
+<div class="two"><button id="refine">Sửa phương án này</button><button id="save">Tải ảnh về</button></div>
+<h2>Nhận tư vấn</h2>
+<input id="name" placeholder="Tên của bạn"><input id="phone" inputmode="tel" placeholder="Số điện thoại">
+<label><input type="checkbox" id="consent"> Tôi đồng ý để được liên hệ tư vấn</label>
+<button id="lead">Gửi thông tin</button>
+</section>
+<p id="msg" role="status" hidden></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const price={'Phòng khách':['25–45','45–80','90–150'],'Phòng bếp':['30–50','50–90','100–180'],'Phòng ngủ':['20–35','35–65','70–130']};
+let src='',base='',list=[],cur=0,busy=false;
+function budgets(){const i=Math.max(0,$('budget').selectedIndex);$('budget').innerHTML='';['Tiết kiệm','Trung cấp','Cao cấp'].forEach((n,k)=>{const o=new Option(n+(price[$('room').value]?` (${price[$('room').value][k]} triệu)`:''),n);$('budget').add(o)});$('budget').selectedIndex=i}
+$('room').onchange=budgets;budgets();
+const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+const specs=()=>({roomType:$('room').value,style:$('style').value,budget:$('budget').selectedOptions[0].textContent,width:$('width').value,length:$('length').value,keep:$('keep').value});
+async function post(path,body){
+const h={'Content-Type':'application/json'};const c=$('code').value.trim();if(c)h['X-Access-Code']=encodeURIComponent(c);
+const r=await fetch('/api/'+path,{method:'POST',headers:h,body:JSON.stringify(body)});
+const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Máy chủ lỗi hoặc quá thời gian chờ.');return d}
+async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button,#file')];bs.forEach(b=>b.disabled=true);say(text);
+try{await fn();say('')}catch(e){say(e.message)}busy=false;bs.forEach(b=>b.disabled=false);$('go').disabled=!src}
+$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);
+src='';list=[];$('go').disabled=true;$('out').hidden=$('cleaned').hidden=$('src').hidden=true;
+i.onload=()=>{URL.revokeObjectURL(u);if(Math.min(i.width,i.height)<720)return say('Ảnh quá nhỏ. Hãy gửi ảnh gốc, cạnh ngắn từ 720 px.');
+const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;say('')};
+i.onerror=()=>say('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.src=u};
+const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=base;$('cleaned').hidden=false});
+const generate=skip=>run('Đang thiết kế 3 phương án, có thể mất vài phút…',async()=>{$('out').hidden=true;
+const d=await post('generate-designs',{baseCleanImage:base,skipClean:skip,specs:specs()});list=d.variants;$('cleaned').hidden=true;
+$('tabs').innerHTML='';list.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.title;b.title=v.subtitle;b.onclick=()=>show(i);$('tabs').append(b)});
+$('before').src=src;$('out').hidden=false;show(0)});
+$('go').onclick=()=>{if($('clean').checked)clean();else{base=src;generate(true)}};
+$('redo').onclick=clean;$('next').onclick=()=>generate(false);
+function slide(){$('after').style.clipPath=`inset(0 ${100-$('range').value}% 0 0)`}
+function show(i){cur=i;$('after').src=list[i].imageBase64;[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
+$('range').oninput=slide;
+$('refine').onclick=()=>{const t=$('edit').value.trim();if(!t)return say('Hãy ghi điều bạn muốn sửa.');
+run('Đang sửa…',async()=>{const d=await post('refine-design',{referenceImage:list[cur].imageBase64,instruction:t,specs:specs()});list[cur].imageBase64=d.refinedImageBase64;$('edit').value='';show(cur)})};
+$('save').onclick=()=>{const i=$('after'),c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);
+const s=Math.round(c.width/45);x.font=s+'px sans-serif';x.fillStyle='#000b';x.fillRect(0,c.height-s*2,x.measureText('Minh họa do AI tạo').width+s*2,s*2);x.fillStyle='#fff';x.fillText('Minh họa do AI tạo',s,c.height-s*.7);
+const a=document.createElement('a');a.href=c.toDataURL('image/jpeg',.9);a.download='phuong-an.jpg';a.click()};
+$('lead').onclick=()=>run('Đang gửi…',async()=>{await post('lead',{name:$('name').value,phone:$('phone').value,consent:$('consent').checked,room:$('room').value,style:$('style').value,budget:$('budget').value});alert('Đã nhận thông tin. Chúng tôi sẽ liên hệ.')});
+</script></body></html>

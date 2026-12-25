@@ -1,4 +1,4 @@
-const { generateImage, toJpegDataUrl, specsToText, handler, useQuota } = require("./_lib");
+const { generateImage, toJpegDataUrl, specsToText, handler, useQuota, checkPhoto } = require("./_lib");
 
 const VARIANTS = [
   {
@@ -34,7 +34,7 @@ function buildPrompt(viewMode, specs, focus) {
     );
   }
   return (
-    "Design the interior of this empty room as a photorealistic render. Keep the exact camera angle, perspective, walls, windows, doors, ceiling and floor area unchanged; only add furniture, finishes, lighting and decor. " +
+    "Design the interior of this room as a photorealistic render. If loose furniture is already there, you may replace it, but keep built-in cabinets, ancestral altars and items the client wants to keep. Keep the exact camera angle, perspective, walls, windows, doors, ceiling and floor area unchanged; only add furniture, finishes, lighting and decor. " +
     "Use realistic furniture scale for the real dimensions given.\n" +
     `Design direction: ${focus}\n${info}\nOutput only the image.`
   );
@@ -43,6 +43,11 @@ function buildPrompt(viewMode, specs, focus) {
 module.exports = handler("POST", async (req, res, body) => {
   if (!body.baseCleanImage) return res.status(400).json({ error: "Thiếu ảnh nền đã dọn sạch." });
 
+  // Khách bỏ qua bước dọn nền thì phải lọc ảnh tại đây
+  if (body.skipClean && body.viewMode !== "floorplan") {
+    const reason = await checkPhoto(body.baseCleanImage);
+    if (reason) return res.status(422).json({ error: reason });
+  }
   useQuota(req, VARIANTS.length);
 
   const results = await Promise.allSettled(

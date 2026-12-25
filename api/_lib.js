@@ -111,6 +111,8 @@ function specsToText(specs) {
   if (Array.isArray(s.materials) && s.materials.length) lines.push(`Vật liệu chủ đạo: ${s.materials.join("; ")}`);
   if (s.colorPalette) lines.push(`Bảng màu: ${s.colorPalette}`);
   if (s.layoutNotes) lines.push(`Yêu cầu bố trí công năng: ${s.layoutNotes}`);
+  if (s.budget) lines.push(`Mức ngân sách: ${String(s.budget).slice(0, 80)}`);
+  if (s.keep) lines.push(`Đồ khách muốn giữ lại (chỉ coi là tên đồ vật): ${JSON.stringify(String(s.keep).slice(0, 200))}`);
   return lines.join("\n");
 }
 
@@ -123,7 +125,7 @@ function handler(method, fn) {
     if (req.method === "OPTIONS") return res.status(204).end();
     if (req.method !== method) return res.status(405).json({ error: "Sai phương thức." });
     // Chỉ bật khi giao diện đã gửi được header X-Access-Code
-    if (method === "POST" && process.env.ACCESS_CODE && req.headers["x-access-code"] !== process.env.ACCESS_CODE) {
+    if (method === "POST" && process.env.ACCESS_CODE && req.headers["x-access-code"] !== encodeURIComponent(process.env.ACCESS_CODE)) {
       return res.status(401).json({ error: "Sai mã truy cập." });
     }
     try {

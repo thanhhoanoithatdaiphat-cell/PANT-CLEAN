@@ -1,5 +1,5 @@
 {
-  "outputDirectory": "frontend/android/app/src/main/assets/public",
+  "outputDirectory": "web",
   "rewrites": [{ "source": "/health", "destination": "/api/health" }],
   "functions": {
     "api/*.js": { "maxDuration": 300 }

@@ -1,6 +1,7 @@
 // Quản trị. ADMIN_KEY: chủ nền tảng. Mã của nhân viên có role "admin": chỉ xem và quản lý công ty mình.
 const crypto = require("crypto");
 const { ON, db, hash, month, findUser } = require("./_tenant");
+const { draftStyle } = require("./_style");
 
 module.exports = async (req, res) => {
   const out = (s, o) => res.status(s).json(o);
@@ -15,6 +16,16 @@ module.exports = async (req, res) => {
 
     if (b.action === "addCompany" && owner) {
       await db("companies", "POST", { name: b.name, monthly_fee: Number(b.fee), price_per_image: Number(b.price), monthly_cap: Number(b.cap) });
+    } else if (b.action === "editCompany" && owner) {
+      const v = [b.fee, b.price, b.cap].map(Number);
+      if (!v.every((x) => Number.isInteger(x) && x >= 0)) return out(400, { error: "Phí, đơn giá, trần phải là số nguyên không âm." });
+      await db(`companies?id=eq.${encodeURIComponent(b.id)}`, "PATCH", { monthly_fee: v[0], price_per_image: v[1], monthly_cap: v[2] });
+    } else if (b.action === "draftStyle") {
+      if (!Array.isArray(b.images) || !b.images.length) return out(400, { error: "Chọn ít nhất 1 ảnh mẫu." });
+      return out(200, { draft: await draftStyle(b.images, b.profile) });
+    } else if (b.action === "saveStyle") {
+      const id = owner ? b.company : me.company_id;
+      await db(`companies?id=eq.${encodeURIComponent(id)}`, "PATCH", { style_profile: String(b.profile || "").slice(0, 2000) });
     } else if (b.action === "addUser") {
       const code = crypto.randomBytes(9).toString("base64url");
       await db("users", "POST", { company_id: owner ? b.company : me.company_id, name: b.name, role: b.role === "admin" ? "admin" : "staff", code_hash: hash(code) });

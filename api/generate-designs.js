@@ -74,10 +74,13 @@ module.exports = handler("POST", async (req, res, body) => {
   useQuota(req, VARIANTS.length);
 
   const floorplan = body.viewMode === "floorplan";
+  // Gu riêng của công ty đang dùng (chỉ có ở chế độ cho thuê)
+  const gu = String(req.tenant?.companies?.style_profile || "").trim();
+  const guText = gu ? `Company design taste (materials, colours, ceiling, lighting only; never copy furniture or layout): ${gu}` : "";
   let plan = null;
   if (!floorplan) {
     try {
-      plan = await planDesigns(body.baseCleanImage, `${specsToText(body.specs)}\n${needText(body.specs)}`, VARIANTS.map((v) => v.focus));
+      plan = await planDesigns(body.baseCleanImage, `${specsToText(body.specs)}\n${needText(body.specs)}\n${guText}`, VARIANTS.map((v) => v.focus));
     } catch (err) {
       console.error("Không lập được bố cục:", err.message);
     }
@@ -87,7 +90,7 @@ module.exports = handler("POST", async (req, res, body) => {
     VARIANTS.map(async (v, i) => {
       const prompt = floorplan
         ? floorplanPrompt(body.specs, v.focus)
-        : `${KEEP} ${plan ? plan[i].prompt : fallbackPrompt(body.specs, v.focus)} ${needText(body.specs)} Photorealistic interior photograph.`;
+        : `${KEEP} ${plan ? plan[i].prompt : `${fallbackPrompt(body.specs, v.focus)} ${guText.slice(0, 700)}`} ${needText(body.specs)} Photorealistic interior photograph.`;
       // Hiện quyết định bố cục để người dùng kiểm tra; báo rõ khi phải dùng mẫu dự phòng
       const subtitle = plan ? plan[i].summary || v.subtitle : floorplan ? v.subtitle : `${v.subtitle} (chưa lập được bố cục)`;
       const raw = await generateImage(prompt, body.baseCleanImage);

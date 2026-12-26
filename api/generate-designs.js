@@ -1,4 +1,5 @@
 const { generateImage, toJpegDataUrl, specsToText, handler, useQuota, checkPhoto } = require("./_lib");
+const { db } = require("./_tenant");
 const { planDesigns } = require("./_planner");
 
 const VARIANTS = [
@@ -18,10 +19,10 @@ const VARIANTS = [
   },
   {
     id: "variant-3",
-    title: "Phương án 3",
-    subtitle: "Bố trí thoáng đãng & tối giản chi phí",
+    title: "Phá cách",
+    subtitle: "Ý tưởng mới, táo bạo",
     focus:
-      "Prioritise openness and low cost: minimal loose furniture, wide walkways, simple affordable materials, lots of free floor space.",
+      "Break away from the usual solution: surprise the client with one bold idea in ceiling or wall shape, curves, an unexpected accent colour or sculptural lighting. It may depart from the company taste in shape and colour, using materials a local contractor can build. Keep walkways, doors and required items.",
   },
 ];
 
@@ -63,6 +64,22 @@ function floorplanPrompt(specs, focus) {
   );
 }
 
+// Ý đã được khách của công ty thích / chê cho cùng loại phòng
+async function learned(tenant, specs) {
+  if (!tenant) return "";
+  try {
+    const room = encodeURIComponent(String((specs || {}).roomType || "").slice(0, 500));
+    const rows = await db(`feedback?company_id=eq.${tenant.company_id}&room=eq.${room}&order=created_at.desc&limit=30&select=liked,idea`);
+    const pick = (v) => rows.filter((r) => r.liked === v).slice(0, 6).map((r) => `- ${r.idea}`).join("\n");
+    const good = pick(true), bad = pick(false);
+    return (good ? `Ideas clients liked (lean towards this taste, invent new variations, do not copy):\n${good}\n` : "") +
+      (bad ? `Ideas clients disliked (avoid):\n${bad}` : "");
+  } catch (err) {
+    console.error("Không đọc được phản hồi:", err.message);
+    return "";
+  }
+}
+
 module.exports = handler("POST", async (req, res, body) => {
   if (!body.baseCleanImage) return res.status(400).json({ error: "Thiếu ảnh nền đã dọn sạch." });
 
@@ -80,7 +97,7 @@ module.exports = handler("POST", async (req, res, body) => {
   let plan = null;
   if (!floorplan) {
     try {
-      plan = await planDesigns(body.baseCleanImage, `${specsToText(body.specs)}\n${needText(body.specs)}\n${guText}`, VARIANTS.map((v) => v.focus));
+      plan = await planDesigns(body.baseCleanImage, `${specsToText(body.specs)}\n${needText(body.specs)}\n${guText}\n${await learned(req.tenant, body.specs)}`, VARIANTS.map((v) => v.focus));
     } catch (err) {
       console.error("Không lập được bố cục:", err.message);
     }
@@ -94,7 +111,7 @@ module.exports = handler("POST", async (req, res, body) => {
       // Hiện quyết định bố cục để người dùng kiểm tra; báo rõ khi phải dùng mẫu dự phòng
       const subtitle = plan ? plan[i].summary || v.subtitle : floorplan ? v.subtitle : `${v.subtitle} (chưa lập được bố cục)`;
       const raw = await generateImage(prompt, body.baseCleanImage);
-      return { id: v.id, title: v.title, subtitle, imageBase64: await toJpegDataUrl(raw) };
+      return { id: v.id, title: v.title, idea: plan ? String(plan[i].prompt).slice(0, 500) : "", subtitle, imageBase64: await toJpegDataUrl(raw) };
     })
   );
 

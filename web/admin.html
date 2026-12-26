@@ -25,5 +25,10 @@ async function load(body={}){
     el('button','Cấp mã',s,()=>n.value&&load({action:'addUser',company:c.id,name:n.value,role:role.value}));
     if(d.owner)el('button',c.active?'Khóa công ty':'Mở công ty',s,()=>load({action:'toggleCompany',id:c.id,active:!c.active}));
   }
+  if(!d.owner){
+    const s=el('section','',$('list'));el('h3','Khách cần tư vấn',s);const t=el('table','',s);
+    for(const k of d.leads){const tr=el('tr','',t);el('td',new Date(k.created_at).toLocaleDateString('vi-VN'),tr);el('td',k.name,tr);el('td',k.phone,tr);el('td',[k.room,k.style,k.budget].join(' · '),tr)}
+    if(!d.leads.length)el('p','Chưa có khách.',s);
+  }
 }
 </script></html>

@@ -31,13 +31,15 @@ module.exports = async (req, res) => {
       db(`users?select=id,name,role,active,company_id&order=name${mine}`),
       db(`month_usage?month=eq.${m}${mine}`),
     ]);
+    // Thông tin khách chỉ quản lý của chính công ty đó được xem
+    const leads = owner ? [] : await db(`leads?order=created_at.desc&limit=200${mine}`);
     const report = companies.map((c) => {
       const staff = users.filter((u) => u.company_id === c.id).map((u) => ({ ...u, images: (usage.find((x) => x.user_id === u.id) || {}).images || 0 }));
       const rows = usage.filter((x) => x.company_id === c.id);
       const images = rows.reduce((s, x) => s + x.images, 0);
       return { ...c, staff, images, total: c.monthly_fee + rows.reduce((s, x) => s + x.amount, 0) };
     });
-    return out(200, { owner, month: m, companies: report });
+    return out(200, { owner, month: m, companies: report, leads });
   } catch (e) {
     console.error("admin:", e.message);
     return out(500, { error: e.message });

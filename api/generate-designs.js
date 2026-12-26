@@ -28,6 +28,21 @@ const VARIANTS = [
 const ROOMS = { "Phòng khách": "living room", "Phòng bếp": "kitchen", "Phòng ngủ": "bedroom" };
 const STYLES = { "Hiện đại": "modern", "Tối giản": "warm minimalist", Japandi: "Japandi", Indochine: "Vietnamese Indochine" };
 
+const ITEMS = {
+  Tivi: "exactly one wall-mounted television", Sofa: "a sofa", "Bàn trà": "a coffee table", "Tủ trang trí": "a display cabinet",
+  "Tủ bếp": "kitchen cabinets", "Bàn ăn": "a dining table", "Tủ lạnh": "exactly one refrigerator",
+  "Giường": "exactly one bed", "Tủ quần áo": "a wardrobe", "Bàn làm việc": "a work desk",
+};
+
+// Đổi các nút đã tích thành yêu cầu rõ ràng cho model
+function needText(specs) {
+  const s = specs || {};
+  if (!Array.isArray(s.need)) return "";
+  const list = s.need.filter((n) => Object.hasOwn(ITEMS, n)).map((n) => ITEMS[n]);
+  const noTv = ["Phòng khách", "Phòng ngủ"].includes(s.roomType) && !s.need.includes("Tivi");
+  return (list.length ? `The room must include ${list.join(", ")}. ` : "") + (noTv ? "This room has no television." : "");
+}
+
 // Câu khoá kết cấu, luôn gắn vào đầu mọi lệnh vẽ
 const KEEP =
   "Edit this room photo. Keep the exact camera angle, and keep every wall, door, window and beam exactly where and as they are; solid walls stay solid.";
@@ -62,7 +77,7 @@ module.exports = handler("POST", async (req, res, body) => {
   let plan = null;
   if (!floorplan) {
     try {
-      plan = await planDesigns(body.baseCleanImage, specsToText(body.specs), VARIANTS.map((v) => v.focus));
+      plan = await planDesigns(body.baseCleanImage, `${specsToText(body.specs)}\n${needText(body.specs)}`, VARIANTS.map((v) => v.focus));
     } catch (err) {
       console.error("Không lập được bố cục:", err.message);
     }
@@ -72,7 +87,7 @@ module.exports = handler("POST", async (req, res, body) => {
     VARIANTS.map(async (v, i) => {
       const prompt = floorplan
         ? floorplanPrompt(body.specs, v.focus)
-        : `${KEEP} ${plan ? plan[i].prompt : fallbackPrompt(body.specs, v.focus)} Photorealistic interior photograph.`;
+        : `${KEEP} ${plan ? plan[i].prompt : fallbackPrompt(body.specs, v.focus)} ${needText(body.specs)} Photorealistic interior photograph.`;
       // Hiện quyết định bố cục để người dùng kiểm tra; báo rõ khi phải dùng mẫu dự phòng
       const subtitle = plan ? plan[i].summary || v.subtitle : floorplan ? v.subtitle : `${v.subtitle} (chưa lập được bố cục)`;
       const raw = await generateImage(prompt, body.baseCleanImage);

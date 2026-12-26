@@ -35,6 +35,7 @@ p{color:var(--mute);margin:6px 0}
 </div>
 <p>Giá tham khảo cho một phòng cỡ trung bình, chưa gồm thiết bị và sửa phần thô. Không phải báo giá.</p>
 <div class="two"><input id="width" inputmode="decimal" placeholder="Rộng (m)"><input id="length" inputmode="decimal" placeholder="Dài (m)"></div>
+<p>Đồ cần có (bỏ tích nếu không muốn):</p><div class="two" id="need"></div>
 <input id="keep" placeholder="Đồ cần giữ lại, ví dụ: bàn thờ">
 <label><input type="checkbox" id="clean"> Dọn đồ cũ trước khi thiết kế (thêm một bước, kết cấu dễ lệch hơn)</label>
 <input id="code" placeholder="Mã truy cập (nếu được cấp)">
@@ -62,13 +63,17 @@ const $=id=>document.getElementById(id);
 const price={'Phòng khách':['25–45','45–80','90–150'],'Phòng bếp':['30–50','50–90','100–180'],'Phòng ngủ':['20–35','35–65','70–130']};
 let src='',base='',list=[],cur=0,busy=false;
 function budgets(){const i=Math.max(0,$('budget').selectedIndex);$('budget').innerHTML='';['Tiết kiệm','Trung cấp','Cao cấp'].forEach((n,k)=>{const o=new Option(n+(price[$('room').value]?` (${price[$('room').value][k]} triệu)`:''),n);$('budget').add(o)});$('budget').selectedIndex=i}
-$('room').onchange=budgets;budgets();
+const ITEMS={'Phòng khách':['Tivi','Sofa','Bàn trà','Tủ trang trí'],'Phòng bếp':['Tủ bếp','Bàn ăn','Tủ lạnh'],'Phòng ngủ':['Giường','Tủ quần áo','Bàn làm việc','Tivi']};
+function needs(){$('need').innerHTML='';(ITEMS[$('room').value]||[]).forEach(n=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=n;c.checked=n!=='Bàn làm việc'&&!(n==='Tivi'&&$('room').value==='Phòng ngủ');l.append(c,' '+n);$('need').append(l)})}
+$('room').onchange=()=>{budgets();needs()};budgets();needs();
+try{$('code').value=localStorage.getItem('pant_code')||''}catch(e){}
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
-const specs=()=>({roomType:$('room').value,style:$('style').value,budget:$('budget').selectedOptions[0].textContent,width:$('width').value,length:$('length').value,keep:$('keep').value});
+const specs=()=>({roomType:$('room').value,style:$('style').value,budget:$('budget').selectedOptions[0].textContent,width:$('width').value,length:$('length').value,keep:$('keep').value,need:[...document.querySelectorAll('#need input:checked')].map(c=>c.value)});
 async function post(path,body){
 const h={'Content-Type':'application/json'};const c=$('code').value.trim();if(c)h['X-Access-Code']=encodeURIComponent(c);
 const r=await fetch('/api/'+path,{method:'POST',headers:h,body:JSON.stringify(body)});
-const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Máy chủ lỗi hoặc quá thời gian chờ.');return d}
+const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Máy chủ lỗi hoặc quá thời gian chờ.');
+try{localStorage.setItem('pant_code',c)}catch(e){}return d}
 async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button,#file')];bs.forEach(b=>b.disabled=true);say(text);
 try{await fn();say('')}catch(e){say(e.message)}busy=false;bs.forEach(b=>b.disabled=false);$('go').disabled=!src}
 $('file').onchange=()=>{const f=$('file').files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);

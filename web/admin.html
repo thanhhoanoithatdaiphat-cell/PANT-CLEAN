@@ -1,0 +1,29 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PANT – Quản trị</title>
+<style>body{font:15px system-ui;max-width:760px;margin:auto;padding:16px}input,select,button{font:inherit;padding:8px;margin:3px}section{border:1px solid #ccc;border-radius:12px;padding:12px;margin:12px 0}table{width:100%;border-collapse:collapse}td{padding:5px;border-top:1px solid #eee}</style>
+<h2>Quản trị PANT</h2>
+<input id="key" type="password" placeholder="Mã quản trị"><input id="month" type="month"><button onclick="load()">Xem</button>
+<section id="new" hidden><b>Thêm công ty</b><br><input id="cn" placeholder="Tên"><input id="fee" type="number" value="1000000" title="Phí tháng"><input id="price" type="number" value="3500" title="Giá mỗi ảnh"><input id="cap" type="number" value="500" title="Trần ảnh/tháng"><button onclick="load({action:'addCompany',name:cn.value,fee:fee.value,price:price.value,cap:cap.value})">Thêm</button><br><small>Phí tháng (đ) · giá mỗi ảnh (đ) · trần ảnh/tháng</small></section>
+<div id="list"></div>
+<script>
+const $=id=>document.getElementById(id),vnd=n=>n.toLocaleString('vi-VN')+' đ';
+function el(tag,text,parent,click){const e=document.createElement(tag);if(text)e.textContent=text;if(click)e.onclick=click;parent.appendChild(e);return e}
+async function load(body={}){
+  const r=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json','x-access-code':encodeURIComponent($('key').value)},body:JSON.stringify({...body,month:$('month').value})});
+  const d=await r.json();
+  if(!r.ok)return alert(d.error);
+  if(d.code)prompt('Mã của nhân viên (chỉ hiện một lần, hãy chép lại):',d.code);
+  if(d.code)return load();
+  $('new').hidden=!d.owner;$('month').value=d.month;$('list').textContent='';
+  for(const c of d.companies){
+    const s=el('section','',$('list'));el('h3',c.name+(c.active?'':' (đang khóa)'),s);
+    el('p',`Đã dùng ${c.images}/${c.monthly_cap} ảnh · Phí nền tảng ${vnd(c.monthly_fee)} · Tạm tính ${vnd(c.total)}`,s);
+    const t=el('table','',s);
+    for(const u of c.staff){const tr=el('tr','',t);el('td',u.name+(u.role==='admin'?' (quản lý)':''),tr);el('td',u.images+' ảnh',tr);
+      el('button',u.active?'Khóa':'Mở',el('td','',tr),()=>load({action:'toggleUser',id:u.id,active:!u.active}))}
+    const n=el('input','',s);n.placeholder='Tên nhân viên';
+    const role=el('select','',s);el('option','Nhân viên',role).value='staff';el('option','Quản lý',role).value='admin';
+    el('button','Cấp mã',s,()=>n.value&&load({action:'addUser',company:c.id,name:n.value,role:role.value}));
+    if(d.owner)el('button',c.active?'Khóa công ty':'Mở công ty',s,()=>load({action:'toggleCompany',id:c.id,active:!c.active}));
+  }
+}
+</script></html>

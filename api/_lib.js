@@ -141,6 +141,14 @@ async function toJpegDataUrl(base64) {
 // Giới hạn số ảnh mỗi ngày. Bộ đếm nằm trong bộ nhớ từng máy chủ nên chỉ là lớp chặn tạm.
 let day = "", total = 0, perIp = {};
 function useQuota(req, images) {
+  req.images = (req.images || 0) + images;
+  const t = req.tenant;
+  if (t) {
+    if (t.used + req.images > t.companies.monthly_cap) {
+      throw Object.assign(new Error("Công ty đã dùng hết hạn mức ảnh tháng này."), { status: 429 });
+    }
+    return;
+  }
   const today = new Date().toISOString().slice(0, 10);
   if (today !== day) { day = today; total = 0; perIp = {}; }
   const ip = String(req.headers["x-forwarded-for"] || "?").split(",")[0].trim();
@@ -191,6 +199,8 @@ function specsToText(specs) {
 }
 
 // Bọc handler: CORS, kiểm tra phương thức, bắt lỗi
+const tenant = require("./_tenant");
+
 function handler(method, fn) {
   return async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
@@ -199,13 +209,27 @@ function handler(method, fn) {
     if (req.method === "OPTIONS") return res.status(204).end();
     if (req.method !== method) return res.status(405).json({ error: "Sai phương thức." });
     // Chỉ bật khi giao diện đã gửi được header X-Access-Code
-    if (method === "POST" && process.env.ACCESS_CODE && req.headers["x-access-code"] !== encodeURIComponent(process.env.ACCESS_CODE)) {
+    if (!tenant.ON && method === "POST" && process.env.ACCESS_CODE && req.headers["x-access-code"] !== encodeURIComponent(process.env.ACCESS_CODE)) {
       return res.status(401).json({ error: "Sai mã truy cập." });
     }
     try {
       let body = req.body;
       if (typeof body === "string") body = JSON.parse(body || "{}");
-      await fn(req, res, body || {});
+      if (!tenant.ON || method !== "POST") {
+        await fn(req, res, body || {});
+      } else {
+        req.tenant = await tenant.findUser(req.headers["x-access-code"]);
+        if (!req.tenant) return res.status(401).json({ error: "Sai mã truy cập hoặc tài khoản đã khóa." });
+        // Giữ kết quả lại, ghi lượt xong mới trả về
+        let status = 200;
+        let data;
+        const hold = { setHeader: (k, v) => res.setHeader(k, v), status(c) { status = c; return this; }, json(o) { data = o; return this; } };
+        await fn(req, hold, body || {});
+        // Chỉ tính tiền ảnh tạo thành công
+        const images = data && data.variants ? data.variants.filter((v) => v.imageBase64).length : req.images || 0;
+        if (status === 200 && images > 0) await tenant.record(req.tenant, req.url || "image", images);
+        res.status(status).json(data);
+      }
     } catch (err) {
       console.error(err);
       res.status((err && err.status) || 500).json({ error: err && err.message ? err.message : "Lỗi máy chủ." });

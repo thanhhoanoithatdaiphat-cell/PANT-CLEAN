@@ -9,8 +9,8 @@
 const $=id=>document.getElementById(id),vnd=n=>n.toLocaleString('vi-VN')+' đ';
 function el(tag,text,parent,click){const e=document.createElement(tag);if(text)e.textContent=text;if(click)e.onclick=click;parent.appendChild(e);return e}
 // Thu nhỏ ảnh trước khi gửi để không vượt giới hạn dung lượng
-async function shrink(file){const img=await createImageBitmap(file),k=Math.min(1,768/Math.max(img.width,img.height)),c=document.createElement('canvas');
-  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.8)}
+async function shrink(file,max=768,type='image/jpeg'){const img=await createImageBitmap(file),k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL(type,.8)}
 async function call(body){
   const r=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json','x-access-code':encodeURIComponent($('key').value)},body:JSON.stringify({...body,month:$('month').value})});
   const d=await r.json().catch(()=>({error:'Máy chủ lỗi hoặc quá thời gian chờ.'}));
@@ -33,6 +33,11 @@ async function load(body={}){
     if(d.owner){
       const box=el('p','',s),inputs=[['Phí tháng',c.monthly_fee],['Giá mỗi ảnh',c.price_per_image],['Trần ảnh',c.monthly_cap]].map(([label,value])=>{const l=el('label',label+' ',box),i=el('input','',l);i.type='number';i.min=0;i.value=value;return i});
       el('button','Lưu',box,()=>load({action:'editCompany',id:c.id,fee:inputs[0].value,price:inputs[1].value,cap:inputs[2].value}))}
+    el('h4','Logo công ty',s);
+    if(c.logo){const im=el('img','',s);im.src=c.logo;im.style.maxWidth='160px';im.style.display='block'}
+    const lf=el('input','',s);lf.type='file';lf.accept='image/png,image/jpeg';
+    lf.onchange=async()=>{if(!lf.files[0])return;try{if(await load({action:'saveLogo',company:c.id,logo:await shrink(lf.files[0],400,'image/png')}))alert('Đã lưu logo.')}catch(e){alert('Không đọc được logo: '+e.message)}};
+    if(c.logo)el('button','Xóa logo',s,()=>load({action:'saveLogo',company:c.id,logo:''}));
     el('h4','Gu công ty',s);
     const files=el('input','',s);files.type='file';files.accept='image/*';files.multiple=true;
     const ta=el('textarea','',s);ta.rows=10;ta.style.width='100%';ta.maxLength=2000;ta.value=c.style_profile||'';ta.placeholder='Hồ sơ gu (có thể tự viết hoặc để AI viết nháp từ ảnh mẫu)';

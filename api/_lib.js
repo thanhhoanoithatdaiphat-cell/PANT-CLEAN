@@ -228,6 +228,8 @@ function handler(method, fn) {
         // Chỉ tính tiền ảnh tạo thành công
         const images = data && data.variants ? data.variants.filter((v) => v.imageBase64).length : req.images || 0;
         if (status === 200 && images > 0) await tenant.record(req.tenant, req.url || "image", images);
+        // Gửi kèm logo của công ty để giao diện đóng lên ảnh
+        if (status === 200 && data) data.logo = req.tenant.companies.logo || "";
         res.status(status).json(data);
       }
     } catch (err) {

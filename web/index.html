@@ -61,7 +61,11 @@ p{color:var(--mute);margin:6px 0}
 <script>
 const $=id=>document.getElementById(id);
 const price={'Phòng khách':['25–45','45–80','90–150'],'Phòng bếp':['30–50','50–90','100–180'],'Phòng ngủ':['20–35','35–65','70–130']};
-let src='',base='',list=[],cur=0,busy=false;
+let src='',base='',list=[],cur=0,busy=false,logo='';
+// Đóng logo công ty lên góc trên trái. Ảnh gốc giữ sạch để AI sửa tiếp không vẽ lại logo.
+const load=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+async function stamp(url){if(!logo)return url;try{const [i,l]=await Promise.all([load(url),load(logo)]),c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);
+const k=Math.min(c.width*.18/l.width,c.height*.12/l.height),w=l.width*k,h=l.height*k,m=c.width*.02,p=m/2;x.fillStyle='#fffc';x.fillRect(m,m,w+p*2,h+p*2);x.drawImage(l,m+p,m+p,w,h);return c.toDataURL('image/jpeg',.92)}catch(e){return url}}
 function budgets(){const i=Math.max(0,$('budget').selectedIndex);$('budget').innerHTML='';['Tiết kiệm','Trung cấp','Cao cấp'].forEach((n,k)=>{const o=new Option(n+(price[$('room').value]?` (${price[$('room').value][k]} triệu)`:''),n);$('budget').add(o)});$('budget').selectedIndex=i}
 const ITEMS={'Phòng khách':['Tivi','Sofa','Bàn trà','Tủ trang trí'],'Phòng bếp':['Tủ bếp','Bàn ăn','Tủ lạnh'],'Phòng ngủ':['Giường','Tủ quần áo','Bàn làm việc','Tivi']};
 function needs(){$('need').innerHTML='';(ITEMS[$('room').value]||[]).forEach(n=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=n;c.checked=n!=='Bàn làm việc'&&!(n==='Tivi'&&$('room').value==='Phòng ngủ');l.append(c,' '+n);$('need').append(l)})}
@@ -73,7 +77,7 @@ async function post(path,body){
 const h={'Content-Type':'application/json'};const c=$('code').value.trim();if(c)h['X-Access-Code']=encodeURIComponent(c);
 const r=await fetch('/api/'+path,{method:'POST',headers:h,body:JSON.stringify(body)});
 const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Máy chủ lỗi hoặc quá thời gian chờ.');
-try{localStorage.setItem('pant_code',c)}catch(e){}return d}
+try{localStorage.setItem('pant_code',c)}catch(e){}if('logo' in d)logo=d.logo;return d}
 async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button,#file')];bs.forEach(b=>b.disabled=true);say(text);
 try{await fn();say('')}catch(e){say(e.message)}busy=false;bs.forEach(b=>b.disabled=false);$('go').disabled=!src}
 $('file').onchange=()=>{const f=$('file').files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);
@@ -82,7 +86,7 @@ i.onload=()=>{URL.revokeObjectURL(u);if(Math.min(i.width,i.height)<720)return sa
 const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
 src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;say('')};
 i.onerror=()=>say('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.src=u};
-const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=base;$('cleaned').hidden=false});
+const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=await stamp(base);$('cleaned').hidden=false});
 const generate=skip=>run('Đang thiết kế 3 phương án, có thể mất vài phút…',async()=>{$('out').hidden=true;
 const d=await post('generate-designs',{baseCleanImage:base,skipClean:skip,specs:specs()});list=d.variants;$('cleaned').hidden=true;
 $('tabs').innerHTML='';list.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.title;b.title=v.subtitle;b.onclick=()=>show(i);$('tabs').append(b)});
@@ -92,7 +96,7 @@ $('redo').onclick=clean;$('next').onclick=()=>generate(false);
 function slide(){$('after').style.clipPath=`inset(0 ${100-$('range').value}% 0 0)`}
 ['like','dislike'].forEach(id=>$(id).onclick=async()=>{const v=list[cur],i=cur;if(!v||v.vote===id)return;
 try{const s=specs();await post('feedback',{liked:id==='like',idea:v.idea,room:s.roomType,style:s.style});v.vote=id;if(cur===i)show(i)}catch(e){alert(e.message)}});
-function show(i){cur=i;$('plan').textContent=list[i].subtitle||'';$('vote').hidden=!list[i].idea;['like','dislike'].forEach(id=>$(id).className=list[i].vote===id?'main':'');$('after').src=list[i].imageBase64;[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
+function show(i){cur=i;$('plan').textContent=list[i].subtitle||'';$('vote').hidden=!list[i].idea;['like','dislike'].forEach(id=>$(id).className=list[i].vote===id?'main':'');stamp(list[i].imageBase64).then(u=>{if(cur===i)$('after').src=u});[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
 $('range').oninput=slide;
 $('refine').onclick=()=>{const t=$('edit').value.trim();if(!t)return say('Hãy ghi điều bạn muốn sửa.');
 run('Đang sửa…',async()=>{const d=await post('refine-design',{referenceImage:list[cur].imageBase64,instruction:t,specs:specs()});list[cur].imageBase64=d.refinedImageBase64;$('edit').value='';show(cur)})};

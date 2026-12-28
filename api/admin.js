@@ -26,6 +26,11 @@ module.exports = async (req, res) => {
     } else if (b.action === "saveStyle") {
       const id = owner ? b.company : me.company_id;
       await db(`companies?id=eq.${encodeURIComponent(id)}`, "PATCH", { style_profile: String(b.profile || "").slice(0, 2000) });
+    } else if (b.action === "saveLogo") {
+      const logo = String(b.logo || "");
+      if (logo && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 300000)) return out(400, { error: "Logo không hợp lệ hoặc quá lớn." });
+      const id = owner ? b.company : me.company_id;
+      await db(`companies?id=eq.${encodeURIComponent(id)}`, "PATCH", { logo });
     } else if (b.action === "addUser") {
       const code = crypto.randomBytes(9).toString("base64url");
       await db("users", "POST", { company_id: owner ? b.company : me.company_id, name: b.name, role: b.role === "admin" ? "admin" : "staff", code_hash: hash(code) });

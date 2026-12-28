@@ -87,10 +87,16 @@ const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('ca
 src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;say('')};
 i.onerror=()=>say('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.src=u};
 const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=await stamp(base);$('cleaned').hidden=false});
-const generate=skip=>run('Đang thiết kế 3 phương án, có thể mất vài phút…',async()=>{$('out').hidden=true;
-const d=await post('generate-designs',{baseCleanImage:base,skipClean:skip,specs:specs()});list=d.variants;$('cleaned').hidden=true;
-$('tabs').innerHTML='';list.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.title;b.title=v.subtitle;b.onclick=()=>show(i);$('tabs').append(b)});
-$('before').src=src;$('out').hidden=false;show(0)});
+const generate=skip=>run('Đang đọc phòng và lập bố cục…',async()=>{$('out').hidden=true;
+const req={baseCleanImage:base,skipClean:skip,specs:specs()};
+const {plans}=await post('generate-designs',{...req,step:'plan'});
+list=[];$('tabs').innerHTML='';
+const tabs=[1,2,3].map(n=>{const b=document.createElement('button');b.textContent='Đang vẽ '+n+'…';b.disabled=true;$('tabs').append(b);return b});
+say('Đang vẽ, ảnh nào xong sẽ hiện trước…');let done=0,error;
+await Promise.all(tabs.map(async(b,i)=>{try{const d=await post('generate-designs',{...req,only:i,plan:plans&&plans[i]});const v=d.variants[0];list[i]=v;
+b.textContent=v.title;b.title=v.subtitle;b.disabled=false;b.onclick=()=>show(i);
+if(!done++){$('cleaned').hidden=true;$('before').src=src;$('out').hidden=false;show(i)}else show(cur)}catch(e){error=e;b.textContent='Lỗi phương án '+(i+1)}}));
+if(!done)throw error});
 $('go').onclick=()=>{if($('clean').checked)clean();else{base=src;generate(true)}};
 $('redo').onclick=clean;$('next').onclick=()=>generate(false);
 function slide(){$('after').style.clipPath=`inset(0 ${100-$('range').value}% 0 0)`}

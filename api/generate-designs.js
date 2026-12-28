@@ -84,33 +84,48 @@ module.exports = handler("POST", async (req, res, body) => {
   if (!body.baseCleanImage) return res.status(400).json({ error: "Thiếu ảnh nền đã dọn sạch." });
 
   // Khách bỏ qua bước dọn nền thì phải lọc ảnh tại đây
-  if (body.skipClean && body.viewMode !== "floorplan") {
+  const single = Number.isInteger(body.only) && Boolean(VARIANTS[body.only]);
+  if (!single && body.skipClean && body.viewMode !== "floorplan") {
     const reason = await checkPhoto(body.baseCleanImage);
     if (reason) return res.status(422).json({ error: reason });
   }
-  useQuota(req, VARIANTS.length);
+  // step "plan": chỉ lập bố cục. only: chỉ vẽ 1 phương án theo bố cục đã lập.
+  const planOnly = body.step === "plan";
+  if (!planOnly) useQuota(req, single ? 1 : VARIANTS.length);
+  else if (req.tenant && req.tenant.used + VARIANTS.length > req.tenant.companies.monthly_cap) {
+    return res.status(429).json({ error: "Công ty đã dùng hết hạn mức ảnh tháng này." });
+  }
 
   const floorplan = body.viewMode === "floorplan";
   // Gu riêng của công ty đang dùng (chỉ có ở chế độ cho thuê)
   const gu = String(req.tenant?.companies?.style_profile || "").trim();
   const guText = gu ? `Company design taste (materials, colours, ceiling, lighting only; never copy furniture or layout): ${gu}` : "";
   let plan = null;
-  if (!floorplan) {
+  if (single && body.plan && body.plan.prompt) {
+    plan = [];
+    plan[body.only] = { prompt: String(body.plan.prompt).slice(0, 1500), summary: String(body.plan.summary || "").slice(0, 400) };
+  } else if (!floorplan && !single) {
+    const t0 = Date.now();
     try {
       plan = await planDesigns(body.baseCleanImage, `${specsToText(body.specs)}\n${needText(body.specs)}\n${guText}\n${await learned(req.tenant, body.specs)}`, VARIANTS.map((v) => v.focus));
     } catch (err) {
       console.error("Không lập được bố cục:", err.message);
     }
+    console.log(`Thời gian lập bố cục: ${Date.now() - t0} ms`);
   }
+  if (planOnly) return res.status(200).json({ plans: plan });
 
   const results = await Promise.allSettled(
-    VARIANTS.map(async (v, i) => {
+    (single ? [VARIANTS[body.only]] : VARIANTS).map(async (v) => {
+      const i = VARIANTS.indexOf(v);
       const prompt = floorplan
         ? floorplanPrompt(body.specs, v.focus)
         : `${KEEP} ${plan ? plan[i].prompt : `${fallbackPrompt(body.specs, v.focus)} ${guText.slice(0, 700)}`} ${needText(body.specs)} Photorealistic interior photograph.`;
       // Hiện quyết định bố cục để người dùng kiểm tra; báo rõ khi phải dùng mẫu dự phòng
       const subtitle = plan ? plan[i].summary || v.subtitle : floorplan ? v.subtitle : `${v.subtitle} (chưa lập được bố cục)`;
+      const t1 = Date.now();
       const raw = await generateImage(prompt, body.baseCleanImage);
+      console.log(`Thời gian vẽ phương án ${i + 1}: ${Date.now() - t1} ms`);
       return { id: v.id, title: v.title, idea: plan ? String(plan[i].prompt).slice(0, 500) : "", subtitle, imageBase64: await toJpegDataUrl(raw) };
     })
   );

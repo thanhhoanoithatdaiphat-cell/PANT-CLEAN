@@ -27,7 +27,7 @@ img{max-width:100%;display:block;border-radius:8px}
 p{color:var(--mute);margin:6px 0}
 footer{background:#24201a;color:#e9e3d5;padding:24px 16px;font-size:.9rem}footer>div{max-width:688px;margin:auto}footer a{color:var(--gold)}
 .bar,header>div,main,footer>div{max-width:1140px}.bar img{width:72px;height:72px}
-header{padding:20px 16px}h1{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:6px}
+header{padding:20px 16px}h1{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:0}
 #pa,#pb,#pc{min-width:0}#msg{grid-column:1/-1}
 #budget{grid-column:1/-1}
 .drop{position:relative;border:2px dashed var(--gold);background:var(--soft);border-radius:8px;padding:28px 16px;text-align:center;margin:5px 0 10px}
@@ -42,13 +42,13 @@ main:has(#out:not([hidden])) #src{display:none}
 </style></head>
 <body>
 <div class="bar"><img src="/logo.png" alt="Logo Đại Phát"><b>Nội Thất Đại Phát<small>Thanh Hóa, từ 2019</small></b><a class="call" href="tel:+840967156678">Gọi tư vấn</a></div>
-<header><div><h1>Xem trước ngôi nhà của bạn với nội thất Đại Phát</h1><p>Ảnh được gửi tới dịch vụ AI bên thứ ba ở nước ngoài để xử lý. Đừng gửi ảnh có người hoặc giấy tờ riêng tư.</p></div></header>
+<header><div><h1>Xem trước ngôi nhà của bạn với nội thất Đại Phát</h1></div></header>
 <main>
 <div id="pa">
 
 <h2>Ảnh phòng</h2>
 <p>Đứng ở góc phòng, chụp thấy sàn, trần và hai mảng tường.</p>
-<div class="drop"><b>Chọn ảnh phòng</b><span>Ảnh JPG hoặc PNG, cạnh ngắn từ 720 px</span><input type="file" id="file" accept="image/*" aria-label="Chọn ảnh"></div>
+<div class="drop"><b>Chọn ảnh phòng</b><span>Ảnh JPG hoặc PNG, cạnh ngắn từ 720 px</span><input type="file" id="file" accept="image/*" aria-label="Chọn ảnh"></div><p><small>AI dùng ảnh này để vẽ phương án cho bạn. Ảnh chỉ cần chụp không gian phòng.</small></p>
 <img id="src" alt="Ảnh phòng hiện tại" hidden>
 
 </div>
@@ -91,7 +91,7 @@ main:has(#out:not([hidden])) #src{display:none}
 <script>
 const $=id=>document.getElementById(id);
 const price={'Phòng khách':['25–45','45–80','90–150'],'Phòng bếp':['30–50','50–90','100–180'],'Phòng ngủ':['20–35','35–65','70–130']};
-let src='',base='',list=[],cur=0,busy=false,logo='/logo.png';
+let src='',base='',list=[],cur=0,busy=false,logo='/logo.png',planErr='';
 // Đóng logo công ty lên góc trên trái. Ảnh gốc giữ sạch để AI sửa tiếp không vẽ lại logo.
 const load=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
 async function stamp(url){if(!logo)return url;try{const [i,l]=await Promise.all([load(url),load(logo)]),c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);
@@ -119,7 +119,7 @@ i.onerror=()=>say('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.
 const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=await stamp(base);$('cleaned').hidden=false});
 const generate=skip=>run('Đang đọc phòng và lập bố cục…',async()=>{$('out').hidden=true;
 const req={baseCleanImage:base,skipClean:skip,specs:specs()};
-const {plans}=await post('generate-designs',{...req,step:'plan'});
+const {plans,planError}=await post('generate-designs',{...req,step:'plan'});planErr=planError||'';
 list=[];$('tabs').innerHTML='';
 const tabs=[1,2,3].map(n=>{const b=document.createElement('button');b.textContent='Đang vẽ '+n+'…';b.disabled=true;$('tabs').append(b);return b});
 say('Đang vẽ, ảnh nào xong sẽ hiện trước…');let done=0,error;
@@ -132,7 +132,7 @@ $('redo').onclick=clean;$('next').onclick=()=>generate(false);
 function slide(){$('after').style.clipPath=`inset(0 ${100-$('range').value}% 0 0)`}
 ['like','dislike'].forEach(id=>$(id).onclick=async()=>{const v=list[cur],i=cur;if(!v||v.vote===id)return;
 try{const s=specs();await post('feedback',{liked:id==='like',idea:v.idea,room:s.roomType,style:s.style});v.vote=id;if(cur===i)show(i)}catch(e){alert(e.message)}});
-function show(i){cur=i;$('plan').textContent=list[i].subtitle||'';$('vote').hidden=!list[i].idea;['like','dislike'].forEach(id=>$(id).className=list[i].vote===id?'main':'');stamp(list[i].imageBase64).then(u=>{if(cur===i)$('after').src=u});[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
+function show(i){cur=i;$('plan').textContent=(list[i].subtitle||'')+(planErr?' Lỗi: '+planErr:'');$('vote').hidden=!list[i].idea;['like','dislike'].forEach(id=>$(id).className=list[i].vote===id?'main':'');stamp(list[i].imageBase64).then(u=>{if(cur===i)$('after').src=u});[...$('tabs').children].forEach((b,k)=>b.className=k===i?'main':'');slide()}
 $('range').oninput=slide;
 $('refine').onclick=()=>{const t=$('edit').value.trim();if(!t)return say('Hãy ghi điều bạn muốn sửa.');
 run('Đang sửa…',async()=>{const d=await post('refine-design',{referenceImage:list[cur].imageBase64,instruction:t,specs:specs()});list[cur].imageBase64=d.refinedImageBase64;$('edit').value='';show(cur)})};

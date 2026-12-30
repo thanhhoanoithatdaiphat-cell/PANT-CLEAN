@@ -39,6 +39,12 @@ header{padding:20px 16px}h1{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:0}
 #pa:has(#src:not([hidden])) .drop{padding:10px}#pa:has(#src:not([hidden])) .drop span{display:none}
 main:has(#out:not([hidden])) #src{display:none}
 @media(min-width:900px){#pb{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:0 4px 12px}}
+.drop{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.drop label{position:relative;flex:1 1 140px;max-width:240px;background:var(--card);border:1.5px solid var(--gold);border-radius:8px;padding:14px;font-weight:600;cursor:pointer}
+.drop label.cam{background:var(--gold);color:#24201a}.drop label:focus-within{outline:3px solid var(--ink)}
+.drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0}
+#pick{color:var(--ink);font-weight:600}
+@media(hover:hover) and (pointer:fine){.drop label.cam{display:none}}
 </style></head>
 <body>
 <div class="bar"><img src="/logo.png" alt="Logo Đại Phát"><b>Nội Thất Đại Phát<small>Thanh Hóa, từ 2019</small></b><a class="call" href="tel:+840967156678">Gọi tư vấn</a></div>
@@ -48,7 +54,9 @@ main:has(#out:not([hidden])) #src{display:none}
 
 <h2>Ảnh phòng</h2>
 <p>Đứng ở góc phòng, chụp thấy sàn, trần và hai mảng tường.</p>
-<div class="drop"><b>Chọn ảnh phòng</b><span>Ảnh JPG hoặc PNG, cạnh ngắn từ 720 px</span><input type="file" id="file" accept="image/*" aria-label="Chọn ảnh"></div><p><small>AI dùng ảnh này để vẽ phương án cho bạn. Ảnh chỉ cần chụp không gian phòng.</small></p>
+<div class="drop"><label class="cam">📷 Chụp ảnh<input type="file" id="cam" accept="image/*" capture="environment"></label>
+<label>Chọn từ máy<input type="file" id="file" accept="image/*"></label></div>
+<p id="pick" role="status" hidden></p><p><small>AI dùng ảnh này để vẽ phương án cho bạn. Ảnh chỉ cần chụp không gian phòng.</small></p>
 <img id="src" alt="Ảnh phòng hiện tại" hidden>
 
 </div>
@@ -108,14 +116,15 @@ const h={'Content-Type':'application/json'};const c=$('code').value.trim();if(c)
 const r=await fetch('/api/'+path,{method:'POST',headers:h,body:JSON.stringify(body)});
 const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Máy chủ lỗi hoặc quá thời gian chờ.');
 try{localStorage.setItem('pant_code',c)}catch(e){}if('logo' in d)logo=d.logo;return d}
-async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button,#file')];bs.forEach(b=>b.disabled=true);say(text);
+async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button,#file,#cam')];bs.forEach(b=>b.disabled=true);say(text);
 try{await fn();say('')}catch(e){say(e.message)}busy=false;bs.forEach(b=>b.disabled=false);$('go').disabled=!src}
-$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);
+const note=t=>{$('pick').textContent=t;$('pick').hidden=!t};
+$('file').onchange=$('cam').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';say('');note('Đang đọc ảnh…');const i=new Image(),u=URL.createObjectURL(f);
 src='';list=[];$('go').disabled=true;$('out').hidden=$('cleaned').hidden=$('src').hidden=true;
-i.onload=()=>{URL.revokeObjectURL(u);if(Math.min(i.width,i.height)<720)return say('Ảnh quá nhỏ. Hãy gửi ảnh gốc, cạnh ngắn từ 720 px.');
+i.onload=()=>{URL.revokeObjectURL(u);if(Math.min(i.width,i.height)<720)return note('Ảnh quá nhỏ. Hãy gửi ảnh gốc, cạnh ngắn từ 720 px.');
 const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
-src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;say('')};
-i.onerror=()=>say('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.src=u};
+src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;note('Đã nhận ảnh.');$('src').scrollIntoView({behavior:'smooth',block:'nearest'})};
+i.onerror=()=>note('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.src=u};
 const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=await stamp(base);$('cleaned').hidden=false});
 const generate=skip=>run('Đang đọc phòng và lập bố cục…',async()=>{$('out').hidden=true;
 const req={baseCleanImage:base,skipClean:skip,specs:specs()};

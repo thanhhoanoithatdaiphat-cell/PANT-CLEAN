@@ -27,7 +27,7 @@ const VARIANTS = [
 ];
 
 const ROOMS = { "Phòng khách": "living room", "Phòng bếp": "kitchen", "Phòng ngủ": "bedroom" };
-const STYLES = { "Hiện đại": "modern", "Tối giản": "warm minimalist", Japandi: "Japandi", Indochine: "Vietnamese Indochine" };
+const STYLES = { "Hiện đại": "modern", "Tối giản": "warm minimalist", Japandi: "Japandi", Indochine: "Vietnamese Indochine", "Tân cổ điển": "neoclassical" };
 
 const ITEMS = {
   Tivi: "exactly one wall-mounted television", Sofa: "a sofa", "Bàn trà": "a coffee table", "Tủ trang trí": "a display cabinet",

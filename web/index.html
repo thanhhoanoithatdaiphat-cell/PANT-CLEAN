@@ -36,6 +36,9 @@ header{padding:20px 16px}h1{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:6px}
 .drop:focus-within{outline:3px solid var(--ink)}.drop span{display:block;margin-top:8px;color:var(--mute)}
 @media(min-width:900px){main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-rows:auto 1fr auto;column-gap:32px;align-items:start}
 #pa{grid-area:1/1}#pc{grid-area:2/1}#pb{grid-area:1/2/3/3}.drop{padding:72px 16px}}
+#pa:has(#src:not([hidden])) .drop{padding:10px}#pa:has(#src:not([hidden])) .drop span{display:none}
+main:has(#out:not([hidden])) #src{display:none}
+@media(min-width:900px){#pb{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:0 4px 12px}}
 </style></head>
 <body>
 <div class="bar"><img src="/logo.png" alt="Logo Đại Phát"><b>Nội Thất Đại Phát<small>Thanh Hóa, từ 2019</small></b><a class="call" href="tel:+840967156678">Gọi tư vấn</a></div>

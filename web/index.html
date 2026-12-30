@@ -40,11 +40,15 @@ header{padding:20px 16px}h1{font-size:clamp(1.5rem,4vw,2rem);margin-bottom:0}
 main:has(#out:not([hidden])) #src{display:none}
 @media(min-width:900px){#pb{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:0 4px 12px}}
 .drop{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-.drop label{position:relative;flex:1 1 140px;max-width:240px;background:var(--card);border:1.5px solid var(--gold);border-radius:8px;padding:14px;font-weight:600;cursor:pointer}
+.drop>button{flex:1 1 140px;max-width:240px;margin:0;padding:14px}.drop label{position:relative;flex:1 1 140px;max-width:240px;background:var(--card);border:1.5px solid var(--gold);border-radius:8px;padding:14px;font-weight:600;cursor:pointer}
 .drop label.cam{background:var(--gold);color:#24201a}.drop label:focus-within{outline:3px solid var(--ink)}
 .drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0}
 #pick{color:var(--ink);font-weight:600}
-@media(hover:hover) and (pointer:fine){.drop label.cam{display:none}}
+
+#live{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+#live video{flex:1;min-height:0;width:100%;object-fit:contain}#live div{display:flex;gap:10px;padding:8px 0}#live button{padding:16px}
+.drop:focus-within{outline:0}#alt{position:relative;display:block;text-align:center;border:1.5px solid var(--gold);border-radius:8px;padding:14px;font-weight:600}
+#alt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0}#alt:focus-within{outline:3px solid var(--ink)}
 </style></head>
 <body>
 <div class="bar"><img src="/logo.png" alt="Logo Đại Phát"><b>Nội Thất Đại Phát<small>Thanh Hóa, từ 2019</small></b><a class="call" href="tel:+840967156678">Gọi tư vấn</a></div>
@@ -54,9 +58,11 @@ main:has(#out:not([hidden])) #src{display:none}
 
 <h2>Ảnh phòng</h2>
 <p>Đứng ở góc phòng, chụp thấy sàn, trần và hai mảng tường.</p>
-<div class="drop"><label class="cam">📷 Chụp ảnh<input type="file" id="cam" accept="image/*" capture="environment"></label>
+<div class="drop"><button type="button" id="open" class="main">📷 Chụp ảnh</button>
 <label>Chọn từ máy<input type="file" id="file" accept="image/*"></label></div>
-<p id="pick" role="status" hidden></p><p><small>AI dùng ảnh này để vẽ phương án cho bạn. Ảnh chỉ cần chụp không gian phòng.</small></p>
+<p id="pick" role="status" hidden></p>
+<label id="alt" hidden>Mở bằng máy ảnh của điện thoại<input type="file" id="cam" accept="image/*" capture="environment"></label>
+<div id="live" role="dialog" aria-label="Máy ảnh" hidden><video id="video" autoplay playsinline muted></video><div><button type="button" id="close">Đóng</button><button type="button" id="shot" class="main" disabled>Chụp</button></div></div><p><small>AI dùng ảnh này để vẽ phương án cho bạn. Ảnh chỉ cần chụp không gian phòng.</small></p>
 <img id="src" alt="Ảnh phòng hiện tại" hidden>
 
 </div>
@@ -116,15 +122,26 @@ const h={'Content-Type':'application/json'};const c=$('code').value.trim();if(c)
 const r=await fetch('/api/'+path,{method:'POST',headers:h,body:JSON.stringify(body)});
 const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Máy chủ lỗi hoặc quá thời gian chờ.');
 try{localStorage.setItem('pant_code',c)}catch(e){}if('logo' in d)logo=d.logo;return d}
-async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button,#file,#cam')];bs.forEach(b=>b.disabled=true);say(text);
+async function run(text,fn){if(busy)return;busy=true;const bs=[...document.querySelectorAll('button:not(#close):not(#shot),#file,#cam')];bs.forEach(b=>b.disabled=true);say(text);
 try{await fn();say('')}catch(e){say(e.message)}busy=false;bs.forEach(b=>b.disabled=false);$('go').disabled=!src}
 const note=t=>{$('pick').textContent=t;$('pick').hidden=!t};
-$('file').onchange=$('cam').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';say('');note('Đang đọc ảnh…');const i=new Image(),u=URL.createObjectURL(f);
+$('file').onchange=$('cam').onchange=e=>{const f=e.target.files[0];e.target.value='';readPhoto(f)};
+function readPhoto(f){if(!f)return;say('');note('Đang đọc ảnh…');const i=new Image(),u=URL.createObjectURL(f);
 src='';list=[];$('go').disabled=true;$('out').hidden=$('cleaned').hidden=$('src').hidden=true;
 i.onload=()=>{URL.revokeObjectURL(u);if(Math.min(i.width,i.height)<720)return note('Ảnh quá nhỏ. Hãy gửi ảnh gốc, cạnh ngắn từ 720 px.');
 const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
-src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;note('Đã nhận ảnh.');$('src').scrollIntoView({behavior:'smooth',block:'nearest'})};
+src=c.toDataURL('image/jpeg',.85);$('src').src=src;$('src').hidden=false;$('go').disabled=false;note('Đã nhận ảnh.');$('alt').hidden=true;$('src').scrollIntoView({behavior:'smooth',block:'nearest'})};
 i.onerror=()=>note('Không đọc được ảnh. Hãy dùng JPG hoặc PNG.');i.src=u};
+let stream=null,opening=0;
+function stopCam(){opening++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;$('live').hidden=true}
+function noCam(t){stopCam();note(t);$('alt').hidden=false}
+$('open').onclick=async()=>{if(!navigator.mediaDevices?.getUserMedia)return noCam('Trình duyệt này không cho trang mở máy ảnh. Nếu đang ở trong Zalo hoặc Facebook, hãy mở bằng Chrome hoặc Safari.');
+note('Đang xin quyền máy ảnh…');$('live').hidden=false;$('shot').disabled=true;const mine=++opening;
+try{const m=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}}});
+if(mine!==opening)return m.getTracks().forEach(t=>t.stop());stream=m;$('video').srcObject=m;await $('video').play();$('shot').disabled=false;note('')}
+catch(e){if(mine===opening)noCam(e.name==='NotAllowedError'?'Máy ảnh đang bị chặn. Hãy cho phép quyền Máy ảnh trong cài đặt trình duyệt rồi bấm lại.':'Không mở được máy ảnh ('+e.name+').')}};
+$('close').onclick=()=>{stopCam();note('')};
+$('shot').onclick=()=>{const v=$('video'),c=document.createElement('canvas');if(!v.videoWidth)return;c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);stopCam();c.toBlob(readPhoto,'image/jpeg',.92)};
 const clean=()=>run('Đang kiểm tra và dọn phòng…',async()=>{$('cleaned').hidden=true;$('out').hidden=true;const d=await post('clean-room',{imageBase64:src});base=d.cleanImageBase64;$('cimg').src=await stamp(base);$('cleaned').hidden=false});
 const generate=skip=>run('Đang đọc phòng và lập bố cục…',async()=>{$('out').hidden=true;
 const req={baseCleanImage:base,skipClean:skip,specs:specs()};
